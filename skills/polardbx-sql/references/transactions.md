@@ -16,12 +16,14 @@ PolarDB-X Distributed Edition implements distributed transactions based on TSO (
 
 PolarDB-X supports the following isolation levels:
 
-- **READ COMMITTED (RC)**: Default isolation level. Each statement reads the latest committed data.
-- **REPEATABLE READ (RR)**: A snapshot is taken at transaction start; reads are consistent throughout the transaction.
+- **READ COMMITTED (RC)**: Each consistent read uses a fresh snapshot of committed data.
+- **REPEATABLE READ (RR)**: Consistent reads reuse the transaction snapshot once established. `BEGIN` alone does not imply a snapshot was already acquired at that instant; distinguish consistent reads from locking/current reads.
+
+Do not assume a universal default. Read both session and global settings on the target instance; the session setting governs the test or workload.
 
 ```sql
 -- View current isolation level
-SELECT @@transaction_isolation;
+SELECT @@session.transaction_isolation, @@global.transaction_isolation;
 
 -- Set isolation level
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;

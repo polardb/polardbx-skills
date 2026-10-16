@@ -172,10 +172,13 @@ CREATE TABLE t_sales_detail (
 ## Partition Management Operations
 
 ```sql
--- Add partition (applicable to RANGE/LIST)
-ALTER TABLE t_sales ADD PARTITION (
-  PARTITION p2026 VALUES LESS THAN ('2027-01-01')
+-- t_sales above already ends in MAXVALUE: split that partition to add a year.
+ALTER TABLE t_sales SPLIT PARTITION pmax INTO (
+  PARTITION p2026 VALUES LESS THAN ('2027-01-01'),
+  PARTITION pmax VALUES LESS THAN MAXVALUE
 );
+-- ADD PARTITION is appropriate only when existing RANGE/LIST boundaries allow it.
+-- For RANGE COLUMNS dates, use explicit VALUES LESS THAN bounds as above.
 
 -- Drop partition
 ALTER TABLE t_sales DROP PARTITION p2023;

@@ -5,7 +5,7 @@ description: |
   Use when the user needs analytical queries (aggregation, wide table scans, reports) on PolarDB-X, wants to enable HTAP, or asks about columnar storage.
   Triggers: "CCI", "列存索引", "columnar index", "OLAP", "分析查询", "HTAP", "宽表聚合", "CLUSTERED COLUMNAR", "行列混存", "列存快照", "AS OF TSO", "SHOW COLUMNAR", "排序键", "sort key"
 metadata:
-  version: 0.4.0
+  version: 0.4.1
 ---
 
 # PolarDB-X CCI — Clustered Columnar Index for OLAP/HTAP
@@ -96,7 +96,7 @@ SELECT seller_id, SUM(amount) FROM t_order GROUP BY seller_id;
 
 -- Force CCI
 SELECT * FROM t_order FORCE INDEX(cci_seller) WHERE seller_id = 's1';
-SELECT /*+TDDL:FORCE_INDEX(t_order, cci_seller)*/ * FROM t_order;
+SELECT /*+TDDL:INDEX(t_order, cci_seller)*/ * FROM t_order;
 SELECT * FROM t_order USE INDEX(cci_seller) WHERE seller_id = 's1';
 SELECT * FROM t_order IGNORE INDEX(cci_seller) WHERE seller_id = 's1';
 
@@ -143,7 +143,7 @@ CHECK COLUMNAR SNAPSHOT tbl;                 -- snapshot status
 ## Drop / Rename / Modify
 
 ```sql
-DROP INDEX cci_name ON TABLE tbl;
+DROP INDEX cci_name ON tbl;
 ALTER TABLE tbl DROP INDEX cci_name;
 ALTER TABLE tbl RENAME INDEX old_cci TO new_cci;
 DROP COLUMNAR INDEX FOR TABLES IN db_name;

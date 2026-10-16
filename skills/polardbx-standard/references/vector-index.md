@@ -75,7 +75,7 @@ Define a vector column with `VECTOR(N)` where N is the dimension (1 to 16,383):
 CREATE TABLE articles (
     id        INT PRIMARY KEY AUTO_INCREMENT,
     title     VARCHAR(200),
-    embedding VECTOR(128)        -- 128-dimensional vector
+    embedding VECTOR(5)          -- Five dimensions for this runnable example
 ) ENGINE=InnoDB;
 ```
 
@@ -93,14 +93,14 @@ If N exceeds 16,383, the engine returns:
 
 ## Create a Vector Index
 
-There are three equivalent ways to create a vector index:
+The examples use five-dimensional vectors; use the embedding model's actual dimension in real schemas and all input/query vectors. Choose one of the following index-creation methods rather than executing all three against the same index:
 
 ```sql
 -- Method 1: inline in CREATE TABLE
 CREATE TABLE articles (
     id        INT PRIMARY KEY AUTO_INCREMENT,
     title     VARCHAR(200),
-    embedding VECTOR(128),
+    embedding VECTOR(5),
     VECTOR INDEX vi (embedding) M=6 DISTANCE=EUCLIDEAN
 ) ENGINE=InnoDB;
 
@@ -147,7 +147,7 @@ Use `VEC_FROMTEXT()` to convert a `'[f1, f2, ...]'` string to internal binary fo
 ```sql
 -- Single-row INSERT
 INSERT INTO articles (title, embedding) VALUES
-  ('Deep Learning', VEC_FROMTEXT('[0.12, 0.34, 0.56, ...]'));
+  ('Deep Learning', VEC_FROMTEXT('[0.12, 0.34, 0.56, 0.78, 0.90]'));
 
 -- Batch INSERT (recommended for performance)
 INSERT INTO articles (title, embedding) VALUES
@@ -155,7 +155,7 @@ INSERT INTO articles (title, embedding) VALUES
   ('Article B', VEC_FROMTEXT('[0.5, 0.4, 0.3, 0.2, 0.1]'));
 
 -- UPDATE (index is synchronously maintained)
-UPDATE articles SET embedding = VEC_FROMTEXT('[0.9, 0.8, ...]') WHERE id = 1;
+UPDATE articles SET embedding = VEC_FROMTEXT('[0.9, 0.8, 0.7, 0.6, 0.5]') WHERE id = 1;
 
 -- DELETE (index is synchronously cleaned up)
 DELETE FROM articles WHERE id = 1;

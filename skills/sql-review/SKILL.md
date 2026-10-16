@@ -4,7 +4,7 @@ description: |
   Scan codebase for table schemas (DDL) and SQL statements, create a PolarDB-X test instance with mock data, analyze index usage via EXPLAIN, and provide index optimization recommendations. Works with any language/framework.
   Use when user says "sql review", "SQL审查", "索引分析", "索引推荐", "index review", "SQL优化", "检查索引", "review sql", "分析SQL", "explain分析", "慢查询分析", "sql performance".
 metadata:
-  version: 0.5.0
+  version: 0.5.1
 ---
 
 # SQL Review - Index Analysis & Recommendations

@@ -73,6 +73,8 @@ EXPLAIN ONLINE_DDL ALTER TABLE t1 MODIFY COLUMN b text, ALGORITHM=OMC;
 ALTER TABLE t1 MODIFY COLUMN b text, ALGORITHM=OMC;
 ```
 
+Here, "lock-free" means avoiding COPY-style table locking that prevents writes during the data-change phase. Like INPLACE and INSTANT DDL, OMC still acquires metadata locks; metadata-lock and cutover waits can occur.
+
 **Note**: OMC executes slower and consumes more resources; only use it when you need to avoid table locking. Prefer native Online DDL.
 
 ## Check Long Transactions Before DDL

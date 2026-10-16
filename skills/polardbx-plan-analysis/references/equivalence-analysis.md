@@ -23,8 +23,8 @@ A systematic checking framework to determine whether a SQL statement and its exe
 ### 3. JOIN Conditions & Type
 
 - **Conditions**: Completeness of equi/non-equi conditions, column reference correctness
-- **Type**: `EXISTS` -> semi, `NOT EXISTS` -> anti, `IN` -> semi, `NOT IN` -> anti
-- **Order**: Inner join order does not affect semantics; outer join left/right cannot be swapped
+- **Type**: `EXISTS` -> semi and `NOT EXISTS` -> anti; `IN`/`NOT IN` rewrites must preserve three-valued NULL semantics. `NOT IN` needs null-aware anti semantics or proven null-rejection conditions; ordinary NOT EXISTS is not an unconditional replacement
+- **Order**: Inner join reordering must preserve predicates and output projection. `A LEFT JOIN B` can become `B RIGHT JOIN A` if predicates, column references, and output order are preserved; swapping inputs without changing the join type is not generally equivalent
 - **BKAJoin**: Lookup side `in (...)` maintains equi-join semantics
 - **CorrelateApply**: `cor`/`opKind`/`type` reflects original subquery semantics
 

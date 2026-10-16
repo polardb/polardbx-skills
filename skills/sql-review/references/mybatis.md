@@ -108,12 +108,11 @@ Switch-case logic. Only the first matching `<when>` branch executes; if none mat
 <!-- Primary variant -->
 ORDER BY selling_price ASC
 
-<!-- Note: if all branches are just ORDER BY variations on the same table,
-   they don't affect index WHERE analysis. Only generate separate variants
-   when branches change WHERE/JOIN structure. -->
+<!-- Retain ORDER BY variants: different sort columns or directions can
+   need different indexes even when WHERE/JOIN is identical. -->
 ```
 
-**Important**: If `<choose>` branches only differ in ORDER BY columns, note all ordering options in Key Features but do NOT create separate query variants — they share the same WHERE clause and index requirements. Only create variants when branches change the WHERE/JOIN structure.
+**Important**: Retain variants with different ORDER BY columns/directions or LIMIT behavior even when WHERE/JOIN is identical. For example, `WHERE tenant_id=? ORDER BY price LIMIT 20` and `ORDER BY created_at LIMIT 20` may need different indexes. If a variant cap prevents testing all options, list the omitted options as untested rather than treating them as equivalent.
 
 ### `<trim>`
 
@@ -234,7 +233,7 @@ Extract parameter names from `<if test="...">` expressions and classify:
 
 #### Step C: Deduplicate
 
-If two paths produce identical WHERE column sets, merge them (keep the more descriptive label).
+Merge only paths with equivalent predicates (including operators and NULL behavior), JOIN structure, projection, GROUP BY/HAVING, ORDER BY/directions, and LIMIT/OFFSET shape. Identical WHERE column sets alone are insufficient.
 
 Example: If the only `<if>` conditions are Identity params, "Minimum" and "No-Identity" paths are identical — merge into one.
 
@@ -304,7 +303,7 @@ Special case: `${orderByClause}` or `${sortColumn}` means ORDER BY is fully dyna
 | userId | Identity | User scoping, admin won't pass this |
 | payType | Filter | Optional payment type filter |
 | orderStatus | Filter | Optional status filter |
-| isDeleted | Filter | Usually fixed (overrides the default `is_deleted=0`) |
+| isDeleted | Filter | Adds `AND is_deleted = ?`; does not override the fixed `is_deleted = 0`. A value of 1 makes these predicates contradictory |
 | startTime/endTime | Range | Date range filter |
 | start/limit | Pagination | Not part of WHERE |
 
@@ -324,7 +323,8 @@ Path D is skipped (no `<choose>` branches, and we've already captured the key sc
 ```sql
 SELECT ... FROM tb_newbee_mall_order
 WHERE is_deleted = 0 AND order_no = ? AND user_id = ?
-  AND pay_type = ? AND order_status = ? AND create_time > ? AND create_time < ?
+  AND pay_type = ? AND order_status = ? AND is_deleted = ?
+  AND create_time > ? AND create_time < ?
 ORDER BY create_time DESC LIMIT ?, ?
 ```
 
@@ -342,6 +342,8 @@ WHERE is_deleted = 0 AND pay_type = ? AND order_status = ?
   AND create_time > ? AND create_time < ?
 ORDER BY create_time DESC LIMIT ?, ?
 ```
+
+When `isDeleted=1`, Q6a returns no rows because both predicates remain. When it is 0, the predicate is redundant. Preserve this semantic difference before evaluating indexes; do not silently drop a predicate during expansion.
 
 ### Step 5: Index Implications
 

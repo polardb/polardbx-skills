@@ -26,10 +26,9 @@ Distinguish instance types by the return value:
 
 ## Unsupported MySQL Features (Do not generate by default)
 
-- Stored Procedures and Stored Functions
 - Triggers
 - Event Scheduler (Events)
-- User-Defined Functions (UDF)
+- Native/plugin UDFs: do not infer their availability from support for SQL-defined stored functions
 - `SPATIAL` / `GEOMETRY` data types, spatial functions, and spatial indexes
 - `LOAD XML`
 - `HANDLER` statement
@@ -52,9 +51,13 @@ Distinguish instance types by the return value:
 
 ## Partially Supported or Behavioral Differences
 
+### Stored Procedures and SQL Functions
+
+Stored procedures are supported from 5.4.15 and SQL-defined functions from 5.4.16. Check routine-specific restrictions before migration: SQL functions have instance-wide scope and do not allow DML/DDL in their bodies. SQL function support does not imply support for native/plugin UDFs. See the official [stored procedure](https://help.aliyun.com/zh/polardb/polardb-for-xscale/stored-procedures) and [SQL function](https://help.aliyun.com/zh/polardb/polardb-for-xscale/udfs) documentation.
+
 ### Subquery Limitations
 
-- Subqueries are **not supported in `HAVING` clauses**; rewrite as JOIN or CTE.
+- Scalar subqueries in `HAVING` are supported, including aggregate comparisons. Check the actual subquery form and target version; rewrite only unsupported cases rather than banning all HAVING subqueries.
 - Subqueries are **not supported in `JOIN ON` clauses**; extract subqueries as independent JOINs.
 - Scalar subqueries with equality operators are supported normally.
 
@@ -70,7 +73,7 @@ Distinguish instance types by the return value:
 
 ### Keyword Limitations
 
-- `MILLISECOND` and `MICROSECOND` keywords are not supported.
+- `MICROSECOND()`, `INTERVAL ... MICROSECOND`, and `EXTRACT(MICROSECOND FROM ...)` are supported. Do not extend this to `MILLISECOND`, which is not a supported interval unit here.
 
 ### Data Type Limitations
 
@@ -79,8 +82,8 @@ Distinguish instance types by the return value:
 
 ## DDL Limitations
 
-- Secondary partitioned tables do not support Merge/Split/Add/Drop Subpartition.
-- Index partitioned tables do not support Merge/Split/Add/Drop.
+- Subpartition DDL depends on version, partition strategy, and template layout. RANGE template subpartitions support ADD, DROP, SPLIT, and MERGE on recent versions; do not apply a blanket prohibition.
+- Supported GSI partition operations use `ALTER TABLE primary_table.gsi_name ...`; for example, a RANGE GSI can ADD PARTITION. Check each operation against the partition strategy and existing boundaries, including MAXVALUE/DEFAULT restrictions.
 - Foreign keys are supported.
 - Generated Columns are supported.
 - `RENAME TABLE` is supported.

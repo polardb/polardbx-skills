@@ -3,13 +3,13 @@ name: polardbx-zero
 description: Provision a dedicated PolarDB-X database instance instantly with no auth required. Supports both Standard Edition (MySQL-compatible, vector search) and Enterprise Edition (distributed, partitioned tables, GSI).
 compatibility: Requires a MySQL-compatible client or driver (e.g. mysql CLI, mysql2, PyMySQL) and network access to zero.polardbx.com.
 metadata:
-  version: 0.2.0
+  version: 0.2.1
   homepage: https://zero.polardbx.com/
 ---
 
 # PolarDB-X Zero
 
-Provisions a dedicated PolarDB-X database instance via a single unauthenticated API call. No sign-up or billing is required to start. Instances auto-expire based on the requested TTL (default 7 days, max 30 days). Treat Zero as disposable infrastructure, not an unlimited long-running environment.
+Provisions a dedicated PolarDB-X database instance via a single unauthenticated API call. No sign-up or billing is required to start. Instances auto-expire based on the requested TTL (request an explicit TTL; maximum 30 days). Treat Zero as disposable infrastructure, not an unlimited long-running environment.
 
 PolarDB-X is a MySQL-compatible distributed database supporting distributed transactions, vector search (`VECTOR` type + vector indexes), full-text search, and horizontal scaling. Use standard MySQL clients/drivers to connect.
 
@@ -33,7 +33,7 @@ Two editions are available:
 - The instance security whitelist is automatically set to the requesting IP. Connections from other IPs will be rejected unless a custom `whitelistIp` is specified.
 - Do not promise unlimited usage. Zero is a disposable sandbox. For long-term or production use, purchase your own PolarDB-X instance on Alibaba Cloud.
 - If you need another disposable sandbox, create a fresh Zero instance instead of trying to renew the current one.
-- **Default TTL is 7 days** (10080 minutes). Use a shorter value if the task needs less time. Maximum is 30 days (43200 minutes).
+- **Set `ttlMinutes` explicitly** to a task-appropriate value. A direct Enterprise API request omitting it returned 43200 minutes (30 days) in verification on 2026-10-16; do not promise a universal 7-day default across API/tool versions. Maximum is 30 days (43200 minutes). Report the returned `ttlMinutes` and `expiresAt`.
 
 ## API
 
@@ -54,7 +54,7 @@ Request body (all fields optional):
 ```
 
 - `tag`: optional label to identify the caller.
-- `ttlMinutes`: instance TTL in minutes. Default: 10080 (7 days). Must be > 0 and <= 43200 (30 days).
+- `ttlMinutes`: requested instance TTL in minutes; set it explicitly. Must be > 0 and <= 43200 (30 days). The example requests 10080 minutes (7 days); this is not a statement of the API default. Read the returned TTL and expiration time.
 - `edition`: `"standard"` (default) or `"enterprise"`. Standard is MySQL-compatible single-node; Enterprise is distributed with partitioned tables and GSI support.
 - `whitelistIp`: optional custom IP for the security whitelist. If omitted, the requesting IP is used automatically.
 

@@ -5,7 +5,7 @@ description: |
   Use when implementing pagination queries, traversing large tables, exporting data in batches, or optimizing slow LIMIT M,N queries on PolarDB-X.
   Triggers: "分页查询", "deep pagination", "Keyset pagination", "大表遍历", "数据导出", "LIMIT优化", "分页性能", "cursor pagination", "游标分页", "翻页慢", "深翻页", "pagination query", "batch traversal", "LIMIT M N slow", "efficient paging"
 metadata:
-  version: 0.1.0
+  version: 0.1.1
 ---
 
 # PolarDB-X Efficient Pagination — Keyset Pagination & Large Table Traversal
@@ -31,15 +31,17 @@ Implement efficient pagination for PolarDB-X 2.0 Enterprise Edition (AUTO mode) 
 
 2. **Select the pagination strategy** (see Quick Reference below).
 
-3. **Verify index exists** for the sort columns (critical for performance).
+3. **Verify cursor correctness and consistency**: use immutable keys that are globally unique as a tuple; handle nullable sort keys explicitly. Decide whether pages are best-effort live reads or an exact snapshot/export. Independent autocommit pages can miss late commits or updates behind the cursor.
 
-4. **Generate code** with proper JDBC settings for production use.
+4. **Verify index exists** for the sort columns (critical for performance).
+
+5. **Generate code** with JDBC settings matching the chosen consistency model.
 
 ## Pagination Strategies Quick Reference
 
 ### Scenario A: New Sequence ID (AUTO mode default)
 
-ID is globally ordered → represents write time order:
+A globally unique ID defines a deterministic cursor order, but sequence allocation order does not imply commit-time order:
 
 ```sql
 -- First batch
@@ -53,7 +55,7 @@ Cost: O(N) constant, regardless of page depth.
 
 ### Scenario B: Sort Column May Have Duplicates (time columns, etc.)
 
-Use `(sort_column, id)` tuple comparison as cursor:
+Use an immutable, globally unique `(sort_column, id)` tuple as the cursor. The example assumes both fields are non-NULL; otherwise explicitly paginate the NULL segment or use an equivalent non-NULL sort key:
 
 ```sql
 -- First batch
@@ -99,7 +101,7 @@ ALTER TABLE t1 ADD INDEX idx_page (gmt_create, id);
 | Method | Performance | Applicable Scenarios | Notes |
 |--------|-------------|---------------------|-------|
 | `LIMIT M, N` | O(M+N), degrading | Shallow pagination, small data | Even worse in distributed systems |
-| Keyset (id) | O(N), constant | AUTO mode, traverse in write order | Requires globally ordered id |
+| Keyset (id) | O(N), constant | Traverse in ID order | Requires globally unique ID; not commit-time order |
 | Keyset (sort_col, id) | O(N), constant | Sort columns with possible duplicates | Requires composite index |
 | Per-shard traversal | O(N), constant | Many shards, relaxed ordering | Requires SHOW TOPOLOGY + HINT |
 | Batch Tool | Internally optimized | Data export | Dedicated tool |
@@ -111,14 +113,16 @@ ALTER TABLE t1 ADD INDEX idx_page (gmt_create, id);
 | `netTimeoutForStreamingResults` | `0` | Avoid streaming read timeouts |
 | `socketTimeout` | As needed (ms) | Avoid long queries being disconnected |
 | `setFetchSize` | `Integer.MIN_VALUE` | Enable streaming reads (avoid OOM) |
-| `autocommit` | `true` | Avoid creating long transactions |
+| `autocommit` | `true` for best-effort live browsing | Avoid long transactions; pages do not share a snapshot |
+
+For exact exports, define a stable snapshot or quiesce writes; if using change capture, reconcile changes against the chosen snapshot boundary. A maximum-ID watermark alone does not catch late commits with smaller IDs. Do not promise omission-free traversal from independent page reads.
 
 ## Best Practices
 
 1. **Never use LIMIT M,N for deep pagination** on large tables — cost grows linearly.
 2. **Always create composite indexes** matching your ORDER BY columns.
 3. **Use tuple comparison** `(col, id) > (?, ?)` for non-unique sort columns — PolarDB-X supports this natively.
-4. **Keep autocommit=true** for traversal — pagination is long-running; don't create long transactions.
+4. **Choose autocommit by consistency requirements**: use `autocommit=true` for best-effort live browsing; for exact exports, use an appropriate snapshot/export strategy and assess long-transaction costs.
 5. **Use streaming reads** (`fetchSize = Integer.MIN_VALUE`) to avoid loading entire result sets into memory.
 6. **Consider Batch Tool** for pure data export scenarios — it has built-in PolarDB-X optimizations.
 

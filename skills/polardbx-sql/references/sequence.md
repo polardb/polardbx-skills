@@ -8,18 +8,18 @@ Sequences in PolarDB-X generate globally unique numeric sequences, primarily use
 
 ## Sequence Types
 
-### NEW SEQUENCE (Default, Recommended)
+### NEW SEQUENCE (AUTO Mode Default on Supported Versions)
 
-Introduced in version 5.4.14, this is the current **default Sequence type**. Key characteristics:
+Introduced in version 5.4.14, this is the default Sequence type in AUTO mode on supported versions. DRDS mode defaults to GROUP SEQUENCE. Verify the database mode and actual sequence type rather than using the version alone. Key characteristics:
 
-- **Sequential auto-increment**: Values generated within a single connection are strictly consecutive and increasing. Across connections, values also tend to increase (unlike GROUP SEQUENCE's batch segment allocation, there are no large gaps).
+- **Allocation order is not gap-free or commit order**: Other connections can consume values between two requests by one connection (A=1, B=2, A=3). Rollbacks and unused allocations can leave holes in committed rows. Do not infer transaction commit order from generated IDs.
 - **Globally unique**: Guarantees global uniqueness in distributed environments.
 - **Persistence-based**: Value allocation is based on underlying storage nodes. After instance restart, allocation continues from the last position without loss or duplication.
 - **High performance**: Internal caching mechanism ensures allocation efficiency, approaching GROUP SEQUENCE performance levels.
 - **Customizable**: Supports START WITH, INCREMENT BY, MAXVALUE, CYCLE parameters (customization features require 5.4.17+).
 
 ```sql
--- Default creation (equivalent to CREATE NEW SEQUENCE)
+-- In AUTO mode on supported versions, defaults to NEW; DRDS mode defaults to GROUP
 CREATE SEQUENCE order_seq;
 
 -- With parameters
@@ -30,7 +30,7 @@ CREATE NEW SEQUENCE order_seq
   NOCYCLE;
 ```
 
-### GROUP SEQUENCE (Legacy Default Type)
+### GROUP SEQUENCE (DRDS Mode Default Type)
 
 Fetches ID segments in batch from the database and caches them in memory for allocation. High performance. Each node independently caches an ID segment, so **values allocated across nodes are not continuous** (e.g., Node A allocates 1-10000, Node B allocates 10001-20000). Starting value is 100001.
 
@@ -105,7 +105,7 @@ CREATE TABLE t_user (
 ) PARTITION BY KEY(user_id) PARTITIONS 16;
 ```
 
-Note: The implicit Sequence type depends on the instance version. Version 5.4.14+ defaults to NEW SEQUENCE, where AUTO_INCREMENT is strictly consecutive within a single connection and tends to increase across connections. Versions before 5.4.14 default to GROUP SEQUENCE, where values allocated across nodes are not continuous.
+Note: The implicit Sequence type depends on database mode, version, and any explicit sequence choice. AUTO mode on supported versions defaults to NEW; DRDS mode defaults to GROUP. Check `SHOW CREATE DATABASE db_name` and `SHOW SEQUENCES`. Neither type guarantees gap-free committed IDs or commit-time ordering.
 
 ## Modify and Drop Sequences
 

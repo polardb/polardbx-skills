@@ -5,7 +5,7 @@ description: |
   Use when designing partition schemes, selecting partition keys, converting single tables to partitioned tables, creating GSI indexes, writing or migrating SQL for PolarDB-X, or diagnosing slow queries on PolarDB-X.
   Triggers: "PolarDB-X SQL", "PolarDB-X create table", "partitioned table", "partition design", "partition scheme", "partition key", "GSI", "Sequence", "MySQL migrate to PolarDB-X", "PolarDB-X compatibility", "single table to partitioned table", "convert to partitioned table", "large table", "table sharding", "distributed table", "AUTO mode", "Range partition", "PolarDB-X slow query", "full-shard scan"
 metadata:
-  version: 0.4.0
+  version: 0.4.1
 ---
 
 # PolarDB-X SQL (MySQL Compatibility Focus)
@@ -55,15 +55,15 @@ SHOW CREATE DATABASE db_name;
      - **Equality query ratio**: proportion of SQL templates where this field appears as an equality condition.
      - **Cardinality**: number of distinct values; higher means more even data distribution across partitions.
      - **Hotspot risk**: whether a few values dominate a large portion of data (e.g., in an order table, some buyer_ids may account for millions of rows while others have few).
-     - **Primary key / unique key status**: PKs/UKs inherently have the highest cardinality and zero hotspot risk.
+     - **Primary key / unique key status**: Complete PKs/UKs have high cardinality, but hot-key traffic and skew still depend on access patterns and the partition strategy.
      - **Semantic analysis**: Infer query patterns from table type and field meaning. For example, order_id in an order table is certainly queried frequently (order detail lookups, status checks, payment callbacks), even if the user only mentions buyer_id queries.
-     The best partition key is the candidate that **scores well across all dimensions combined**. High-frequency queries on non-partition-key fields can be optimized by creating a GSI. **Classic example**: order table → order_id (PK, highest cardinality, zero hotspot, semantically high query frequency) as partition key + GSI on buyer_id (high buyer-dimension query ratio, but has potential skew risk as some buyers generate far more orders).
+     The best partition key is the candidate that **scores well across all dimensions combined**. High-frequency queries on non-partition-key fields can be optimized by creating a GSI. **Classic example**: order table → order_id (PK, high cardinality, frequent ID lookups; check hot-key traffic) as partition key + GSI on buyer_id (high buyer-dimension query ratio, but has potential skew risk as some buyers generate far more orders).
    - **GSI selection**: Decide strategy based on write volume — tables with low write volume can freely create GSIs; create GSIs for high-frequency non-partition-key query fields; fields with low cardinality and time fields are unsuitable for GSI; fields that always appear combined with other fields and never appear alone don't need standalone GSIs. GSI types: regular GSI for few returned rows, Clustered GSI for one-to-many, UGSI for unique constraints. **GSI syntax must include `PARTITION BY KEY(...) PARTITIONS N`** — see [gsi.md](references/gsi.md) for full syntax.
    - **Partition algorithm**: ~90% of workloads use single-level HASH/KEY; order-type multi-dimensional queries use CO_HASH; time-based data cleanup uses HASH+RANGE; multi-tenant uses LIST+HASH. For single column, HASH and KEY are equivalent.
    - **Partition count**: 256 suits the vast majority of workloads; should be several times the number of DN nodes; keep single partition under 100 million rows.
    - **Migration workflow** (three-step method for single table to partitioned table): (1) First convert to a partitioned table with 1 partition (preserving uniqueness) -> (2) Create required GSI/UGSI -> (3) Change to the target partition count. See [partition-design-best-practice.md](references/partition-design-best-practice.md) for details.
 4. Use PolarDB-X safe defaults when generating SQL:
-   - Avoid unsupported MySQL features (stored procedures/triggers/EVENTs/SPATIAL, etc.).
+   - Avoid unsupported MySQL features (triggers/EVENTs/SPATIAL, etc.); check version and routine-specific limitations for supported stored procedures and SQL functions.
    - Use `KEY` or `HASH` partitioning instead of MySQL's AUTO_INCREMENT primary key write hotspot.
    - When non-partition-key queries are needed, consider creating Global Secondary Indexes (GSI).
 5. If the user provides MySQL SQL, perform compatibility checks:
@@ -87,16 +87,16 @@ SHOW CREATE DATABASE db_name;
   -- ❌ Wrong: Missing PARTITION BY (this is NOT MySQL INDEX syntax)
   GLOBAL INDEX gsi_seller(seller_id)
   ```
-  **Classic partition design — order table**: Candidates are order_id (PK) and buyer_id. Comprehensive analysis: order_id has the highest cardinality (unique per row), zero hotspot risk, PK status, and semantically high query frequency (order detail/status/payment lookups); buyer_id has high buyer-dimension query ratio but potential distribution skew (some buyers generate far more orders). Conclusion: order_id as partition key + Clustered GSI on buyer_id.
+  **Classic partition design — order table**: Candidates are order_id (PK) and buyer_id. Comprehensive analysis: order_id has high cardinality (unique per row), PK status, and semantically high query frequency (order detail/status/payment lookups), but its hot-key traffic must still be checked; buyer_id has high buyer-dimension query ratio but potential distribution skew (some buyers generate far more orders). Conclusion: order_id as partition key + Clustered GSI on buyer_id.
 - **Clustered Columnar Index CCI**: Row-column hybrid storage, accelerates OLAP analytical queries. **All CCI questions (creation, query optimization, CCI vs GSI) must be handled by the `polardbx-cci` skill.**
-- **Sequence**: Globally unique sequence, default type is `NEW SEQUENCE` (5.4.14+), distributed alternative to AUTO_INCREMENT.
+- **Sequence**: Distributed alternative to AUTO_INCREMENT. AUTO mode on supported versions (5.4.14+) defaults to NEW; DRDS mode defaults to GROUP. Verify with `SHOW SEQUENCES`.
 - **Distributed transactions**: Based on TSO global clock + MVCC + 2PC, strong consistency by default; single-shard transactions automatically optimized to local transactions.
 - **Table groups**: Tables with the same partition rules bound to the same table group, ensuring JOIN computation pushdown to avoid cross-shard data shuffling.
 - **TTL tables**: Automatic expiration and cleanup of cold data based on time columns, can work with CCI for hot/cold data separation. **All TTL questions (archiving, expiration, auto-add partitions) must be handled by the `polardbx-ttl20` skill. Do NOT generate TTL SQL in this skill.**
-- **Unsupported MySQL features**: Stored procedures/triggers/EVENTs/SPATIAL/GEOMETRY/LOAD XML/HANDLER, etc.
+- **Unsupported MySQL features**: Triggers/EVENTs/SPATIAL/GEOMETRY/LOAD XML/HANDLER, etc. Stored procedures require 5.4.15+ and SQL-defined functions require 5.4.16+; check their specific restrictions.
 - **STRAIGHT_JOIN / NATURAL JOIN not supported**: Use standard JOIN syntax instead.
 - **:= assignment operator not supported**: Move logic to the application layer.
-- **Subqueries not supported in HAVING/JOIN ON clauses**: Rewrite subqueries as JOINs or CTEs.
+- **Subqueries**: Scalar subqueries in HAVING are supported; check the actual query form and version. For unsupported JOIN ON subqueries, rewrite as JOINs or CTEs.
 
 ## Best Practices
 
@@ -108,8 +108,8 @@ SHOW CREATE DATABASE db_name;
 6. **Use the three-step method for single table to partitioned table**: First convert to 1 partition (preserving uniqueness) -> Create GSI/UGSI -> Change to target partition count, avoiding uniqueness constraint gaps.
 7. **Don't force partition key hits for low-ratio SQL**: Partition design is pragmatic work; low-QPS cross-shard queries have limited total cost, don't create GSIs for every query field.
 8. **Use table groups to optimize JOINs**: Bind frequently joined tables to the same table group using the same partition rules.
-9. **Avoid unsupported MySQL syntax**: Don't use stored procedures, triggers, EVENTs, SPATIAL, NATURAL JOIN, `:=`, etc.
-10. **Avoid subqueries in HAVING/JOIN ON**: Rewrite as JOINs or CTEs.
+9. **Avoid unsupported MySQL syntax**: Don't use unsupported triggers, EVENTs, SPATIAL, NATURAL JOIN, `:=`, etc. Verify routine support separately instead of rejecting all stored procedures/functions.
+10. **Check subquery compatibility by form**: HAVING scalar subqueries are supported; rewrite unsupported forms such as restricted JOIN ON subqueries as JOINs or CTEs.
 11. **Use EXPLAIN commands for diagnosis**: For SQL performance issues, prefer `EXPLAIN SHARDING` and `EXPLAIN ANALYZE`.
 12. **Check long transactions before Online DDL**: Use the `polardbx-online-ddl` skill for all DDL safety assessment, lock-free execution, and long transaction checks.
 13. **Use TTL tables to manage cold data**: For large tables with time attributes, use TTL tables to automatically clean up expired data. Use the `polardbx-ttl20` skill for all TTL questions (archiving, expiration, auto-add partitions).

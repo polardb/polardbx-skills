@@ -200,7 +200,7 @@ GROUP BY seller_id;
 ### Force CCI via HINT
 
 ```sql
-SELECT /*+TDDL:FORCE_INDEX(t_order, cci_seller)*/ seller_id, SUM(amount)
+SELECT /*+TDDL:INDEX(t_order, cci_seller)*/ seller_id, SUM(amount)
 FROM t_order GROUP BY seller_id;
 ```
 
@@ -380,7 +380,7 @@ SET MAX_CCI_COUNT = 2;
 
 ```sql
 -- Drop CCI
-DROP INDEX cci_name ON TABLE tbl_name;
+DROP INDEX cci_name ON tbl_name;
 ALTER TABLE tbl_name DROP INDEX cci_name;
 
 -- Rename CCI
@@ -483,7 +483,7 @@ Use the `polardbx-ttl20` skill for TTL + archive table setup.
 1. **Can I create CCI without specifying sort key?** No. Sort key is required.
 2. **Can I create CCI without specifying partition key?** Yes. Primary key is used by default with HASH partitioning.
 3. **How to check CCI creation progress?** Use `SHOW DDL;`
-4. **How to delete CCI?** `DROP INDEX cci_name ON TABLE tbl_name;`
+4. **How to delete CCI?** `DROP INDEX cci_name ON tbl_name;`
 5. **Can I modify CCI partition key / sort key / partition count after creation?** No. Drop and recreate.
 6. **Do I need a columnar read-only instance?** You can create CCI on the primary instance, but querying CCI data is recommended on a columnar read-only instance.
 7. **Does cluster resize affect partition count?** No.

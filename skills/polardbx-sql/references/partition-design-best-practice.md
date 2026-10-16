@@ -66,7 +66,7 @@ Partition key selection requires **comprehensive multi-dimensional analysis** â€
 1. **Equality query ratio**: The proportion of SQL templates where this field appears as an equality condition (WHERE col = ?)
 2. **Cardinality**: The field should have sufficiently many distinct values for even data distribution across partitions
 3. **Hotspot risk**: Assess whether a few values dominate a large portion of data. Even a high-cardinality field can have skew (e.g., buyer_id in order tables â€” some buyers generate far more orders than others)
-4. **Primary key / unique key status**: PKs/UKs inherently have the highest cardinality (unique per row), never produce hotspots, and guarantee the most even distribution; selecting them as partition keys also naturally maintains global uniqueness
+4. **Primary key / unique key status**: A complete PK/UK has high cardinality, but uniqueness does not prevent hot-key traffic or guarantee uniform distribution under every partition strategy. Evaluate access frequency and partition routing separately; also check whether the chosen partition columns preserve global uniqueness
 5. **Semantic analysis**: Infer likely query patterns from the table type and field meaning. For example, order_id in an order table will certainly be queried frequently (order detail lookups, payment callbacks, status checks), even if the user only mentions buyer_id queries
 
 ### Analysis Method
@@ -79,7 +79,7 @@ From SQL Insight results, evaluate each candidate field:
 | Write condition | Whether all UPDATE operations use this field |
 | Cardinality | Confirm the field's distinct value count and distribution evenness from a business perspective |
 | Hotspot risk | Assess whether a few values dominate a large portion of data |
-| PK/UK status | Whether the field is a primary key or unique key (highest cardinality, zero hotspot) |
+| PK/UK status | Whether the field is a primary key or unique key (high cardinality; access hotspots still require evaluation) |
 | Semantic analysis | Infer query patterns from table type and field meaning (e.g., order_id in an order table is certainly queried frequently) |
 
 ### Tips for Identifying Hotspots

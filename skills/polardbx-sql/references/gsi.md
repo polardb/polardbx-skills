@@ -115,9 +115,9 @@ FROM t_order WHERE buyer_id = 12345;
 
 - Each table supports a maximum of **32 global indexes**.
 - GSI requires **XA/TSO distributed transaction** support.
-- Direct DML (INSERT/UPDATE/DELETE) or DDL on GSI index tables is prohibited.
-- `TRUNCATE` on tables with GSI is prohibited; use `DELETE` to clear data instead.
-- Before dropping a column included in a GSI, the corresponding GSI must be dropped first.
+- Do not modify GSI physical tables directly. Use supported logical DDL on the primary table or `ALTER TABLE primary_table.gsi_name ...` for supported GSI partition operations; check the partition type and target version.
+- `TRUNCATE TABLE primary_table` is supported for tables with GSIs.
+- A normal `COVERING` column can be dropped through `ALTER TABLE primary_table DROP COLUMN col` without first dropping the GSI. Index keys, partition keys, and primary keys have additional constraints; inspect `SHOW CREATE TABLE` before planning the change.
 - GSI write performance has additional overhead (index table data must be kept consistent).
 - Creating and dropping GSIs are online operations that do not block DML.
 

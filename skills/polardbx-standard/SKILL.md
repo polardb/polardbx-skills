@@ -4,7 +4,7 @@ description: |
   Provide operational guidance, unique features, and best practices for PolarDB-X 2.0 Standard Edition (X-Cluster based). Standard Edition is 100% MySQL compatible at the SQL layer; this skill focuses on HA architecture, Lizard transaction system, Panda Index, native vector index (HNSW) for semantic search, and operational management.
   Triggers: "PolarDB-X standard", "PolarDB-X 标准版", "X-Cluster", "X-Paxos", "Panda Index", "Lizard", "SCN", "标准版运维", "standard edition", "高可用", "HA failover", "Lizard事务", "vector index", "VECTOR", "VEC_DISTANCE", "HNSW", "向量索引", "向量检索", "语义搜索", "embedding", "RAG"
 metadata:
-  version: 0.3.0
+  version: 0.3.1
 ---
 
 # PolarDB-X Standard Edition (X-Cluster)

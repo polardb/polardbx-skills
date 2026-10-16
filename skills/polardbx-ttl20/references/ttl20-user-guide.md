@@ -516,7 +516,7 @@ TTL_ENABLE = 'ON',
 TTL_CLEANUP = 'ON';
 ```
 
-### Example 6: Table Without Partition -- Recommend Full Schema
+### Example 6: Table Without an Explicit Partition Clause
 
 Given table (no partition definition):
 ```sql
@@ -533,24 +533,16 @@ CREATE TABLE `access_log` (
 Requirements: TTL column = `access_time`, retain 90 days, need archiving.
 
 Analysis:
-- Table has no partition definition -- must add one (PolarDB-X requires partition tables for TTL)
-- Option A (row-based, minimal change): Add KEY partition on primary key
-- Option B (partition-based, better cleanup): Add KEY + Range subpartition design
+- Inspect `SHOW CREATE TABLE access_log` first: omitting a partition clause in the original SQL does not establish the actual table type.
+- Option A (row-based, minimal change): Preserve the existing table, including SINGLE tables supported by ROW TTL, and add the TTL-column index if missing. Repartitioning is not a universal prerequisite.
+- Option B (partition-based cleanup): Consider a KEY + RANGE subpartition redesign only when partition-level cleanup is required and its constraints are satisfied.
 
 **Recommendation A -- Row-Based (minimal schema change):**
 
 ```sql
--- Recreate table with partition (or ALTER to add partition if supported)
-CREATE TABLE `access_log` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `user_id` bigint NOT NULL,
-  `access_time` datetime NOT NULL,
-  `url` varchar(2048),
-  `status_code` int,
-  PRIMARY KEY (`id`),
-  INDEX `idx_access_time`(`access_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-PARTITION BY KEY(`id`) PARTITIONS 16;
+-- Preserve the existing table layout, including SINGLE.
+-- Inspect existing indexes first; add this only if no suitable index exists.
+ALTER TABLE `access_log` ADD INDEX `idx_access_time`(`access_time`);
 
 -- Add TTL definition
 ALTER TABLE `access_log`
@@ -816,8 +808,10 @@ SHOW FULL DDL;
 DROP TABLE {archive_table_name};
 ALTER TABLE `{table_name}` REMOVE TTL;
 
--- Adjust cleanup speed limit (per DN, default 1000 rows/s)
-SET GLOBAL TTL_ENABLE_CLEANUP_ROWS_SPEED_LIMIT = 10000;
+-- Enable throttling, then set the cleanup rate to 10000 rows/s per DN.
+-- The enable flag is Boolean; assigning 10000 to it can disable throttling.
+SET GLOBAL TTL_ENABLE_CLEANUP_ROWS_SPEED_LIMIT = true;
+SET GLOBAL TTL_CLEANUP_ROWS_SPEED_LIMIT_EACH_DN = 10000;
 
 -- Adjust maintenance window
 SET GLOBAL MAINTENANCE_TIME_START = '01:00';

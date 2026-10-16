@@ -7,9 +7,9 @@ title: PolarDB-X Efficient Pagination Query Best Practices
 Pagination is a common database operation. This document describes how to efficiently perform paging in PolarDB-X distributed databases, meeting the following goals:
 
 - Traverse all data in a large table (billions of rows), returning a fixed batch size (e.g., 1000 rows)
-- Traverse in data write-time order
+- Traverse in an explicitly chosen, deterministic sort order
 - Constant paging performance that doesn't degrade as page numbers increase
-- No data omissions
+- Define the consistency boundary before promising completeness; independent page queries can miss concurrent changes
 
 ## Why LIMIT M, N Is Not Suitable for Deep Pagination
 
@@ -45,7 +45,7 @@ Core idea: **Record the sort value of the last row in each batch and use it as t
 
 ### Scenario 1: Tables Using New Sequence (AUTO Mode Default)
 
-In AUTO mode databases, auto-increment primary keys default to New Sequence, which is **globally ordered** — the ID value represents the chronological order of data writes.
+In AUTO mode on supported versions, auto-increment primary keys default to New Sequence. A globally unique `id` can define the pagination order, but allocation order is not transaction commit order: one transaction can reserve a smaller ID and commit after another transaction with a larger ID.
 
 ```sql
 -- First batch
@@ -55,7 +55,7 @@ SELECT * FROM t1 ORDER BY id LIMIT 1000;
 SELECT * FROM t1 WHERE id > last_id ORDER BY id LIMIT 1000;
 ```
 
-Since `id` is an ordered index, the database can directly locate the scan starting position. The cost is only the 1000 rows in the result set, regardless of which page you're on.
+An appropriate `id` index allows seeking after the cursor instead of rescanning the entire preceding offset. Actual cost still depends on filters, routing, and the selected plan.
 
 > You can check the table's auto-increment strategy with `SHOW SEQUENCES` and the database mode with `SHOW CREATE DATABASE`.
 
@@ -87,7 +87,13 @@ ORDER BY gmt_create, id
 LIMIT 1000;
 ```
 
-Both methods are equivalent. In PolarDB-X, **tuple comparison (Method 1) is recommended**.
+Both methods are equivalent for the non-NULL keys assumed here. Use an immutable, globally unique cursor tuple; `id` must break ties across the entire result, not merely within one shard. If sort columns are nullable, explicitly handle the NULL segment and its transition to non-NULL rows, or use an equivalent indexed non-NULL sort key. Tuple comparison against a NULL cursor does not enumerate the remaining rows.
+
+### Consistency Under Concurrent Writes
+
+With `autocommit=true`, each page is a separate read. If A reserves id=1 but remains uncommitted, B commits id=2, and the first page ends at id=2, A can later commit and be missed by the next `id > 2` query. Updates to sort keys can also cause omissions or duplicates. A maximum-ID watermark alone does not resolve late commits below that watermark.
+
+For an exact export, define a stable data set: use a supported consistent-snapshot/export mechanism, quiesce writes, or combine a defined snapshot with change capture and reconciliation. A long-lived snapshot has operational cost. For best-effort live browsing, independent page queries are acceptable, but do not promise a complete point-in-time traversal.
 
 ### Complete Traversal Workflow
 
@@ -95,7 +101,7 @@ Both methods are equivalent. In PolarDB-X, **tuple comparison (Method 1) is reco
 1. First batch query: SELECT * FROM t1 ORDER BY gmt_create, id LIMIT 1000;
 2. Record the last row's gmt_create and id
 3. Each subsequent batch: SELECT * FROM t1 WHERE (gmt_create, id) > (last_gmt_create, last_id) ORDER BY gmt_create, id LIMIT 1000;
-4. When the result set is empty, traversal is complete
+4. An empty result ends traversal of the chosen stable data set; with concurrent writes it is not proof that every committed row was visited
 ```
 
 ## Per-Shard Traversal (Advanced Scenario)
@@ -155,9 +161,11 @@ ALTER TABLE t1 ADD INDEX idx_page_c1 (c1, gmt_create, id);
 | Setting | Value | Reason |
 |--------|---|------|
 | `setFetchSize` | `Integer.MIN_VALUE` | Enable streaming reads to avoid loading the entire result set into memory (OOM) |
-| `autocommit` | `true` | Avoid pagination queries creating long transactions |
+| `autocommit` | `true` for best-effort live browsing | Avoid long transactions; separate pages do not share a snapshot |
 
 ### Java Code Example
+
+This example assumes non-NULL `gmt_create`, a globally unique `id`, and immutable cursor keys. It uses independent page reads for live browsing; do not use it as a guarantee of complete export under concurrent writes.
 
 ```java
 import java.sql.Connection;
@@ -227,7 +235,7 @@ If the purpose of pagination is data export, it's recommended to use PolarDB-X's
 | Method | Performance | Applicable Scenarios | Notes |
 |------|------|---------|---------|
 | `LIMIT M, N` | O(M+N), poor deep pagination | Shallow pagination, small data, low concurrency | Even higher cost in distributed systems |
-| Keyset pagination (id) | O(N), constant | AUTO mode tables, traverse in write order | Requires globally ordered id |
+| Keyset pagination (id) | O(N), constant | Traverse in ID order | Requires a globally unique cursor; ID order is not commit order |
 | Keyset pagination (sort_col, id) | O(N), constant | Sort columns with possible duplicates | Requires (sort_col, id) composite index |
 | Per-shard traversal | O(N), constant | Many shards, relaxed ordering requirements | Requires SHOW TOPOLOGY + HINT |
 | Batch Tool | Internally optimized | Data export | Dedicated tool with richer features |
@@ -248,4 +256,4 @@ No. In both standalone and distributed databases, the return order is undefined 
 
 **Q: Why should autocommit be set to true?**
 
-Pagination traversal is a long-running process. If pagination queries run within a transaction, it creates a long transaction that consumes database resources and may cause issues. Keeping `autocommit=true` ensures each query is independent.
+For best-effort live browsing, `autocommit=true` avoids a long transaction, but pages do not share one snapshot and concurrent changes can be missed. If exact snapshot completeness is required, choose an appropriate snapshot/export strategy and assess its transaction and retention costs.

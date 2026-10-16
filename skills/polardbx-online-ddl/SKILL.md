@@ -5,7 +5,7 @@ description: |
   Use when executing DDL on PolarDB-X and needing to assess table-locking risk, when DDL would lock the table and a lock-free alternative is needed, or when checking long transactions before DDL.
   Triggers: "Online DDL", "DDL锁表", "lock-free DDL", "OMC", "MDL lock", "DDL安全", "EXPLAIN ONLINE_DDL", "DDL进度", "长事务检查", "无锁变更", "DDL locks table", "lock-free change", "DDL progress", "safe DDL"
 metadata:
-  version: 0.1.0
+  version: 0.1.1
 ---
 
 # PolarDB-X Online DDL — Safe DDL Assessment & Lock-Free Execution
@@ -76,6 +76,8 @@ ALTER TABLE t1 MODIFY COLUMN c bigint;
 ALTER TABLE t1 MODIFY COLUMN c bigint, ALGORITHM=OMC;
 ```
 
+Here, "lock-free" means avoiding COPY-style table locking that prevents writes during the data-change phase. Like INPLACE and INSTANT DDL, OMC still acquires metadata locks; metadata-lock and cutover waits can occur.
+
 **OMC trade-offs**: Executes slower and consumes more resources than native DDL. Only use when avoiding table lock is critical.
 
 ## Long Transaction Decision Matrix
@@ -102,7 +104,7 @@ FROM INFORMATION_SCHEMA.DDL_PROGRESS;
 1. **Always EXPLAIN before executing**: Never run DDL without first checking `EXPLAIN ONLINE_DDL`.
 2. **Prefer native Online DDL over OMC**: Only use OMC when the operation would lock the table.
 3. **Check long transactions**: Especially for tables with known long-running sync tasks.
-4. **Schedule DDL during low-traffic windows**: Even lock-free DDL consumes IO/CPU resources.
+4. **Schedule DDL during low-traffic windows**: Online DDL consumes IO/CPU resources and can encounter metadata-lock waits.
 5. **Monitor progress for large tables**: Use `DDL_PROGRESS` view for operations involving data backfill.
 
 ## Reference

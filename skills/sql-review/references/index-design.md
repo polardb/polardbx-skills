@@ -4,7 +4,7 @@
 
 | type | Meaning | Needs Optimization? |
 |------|---------|-------------------|
-| ALL | Full table scan | Must optimize |
+| ALL | Full table scan | Evaluate table size, selected fraction, and measured cost; can be appropriate |
 | index | Full index scan | Usually needs optimization |
 | range | Index range scan | Acceptable, depends on row count |
 | ref | Non-unique index equality lookup | Good |
@@ -19,14 +19,16 @@ Composite index `(a, b, c)` can serve:
 - `WHERE a = ? AND b = ?`
 - `WHERE a = ? AND b = ? AND c = ?`
 
-Cannot serve:
-- `WHERE b = ?` (skips leftmost column)
-- `WHERE a = ? AND c = ?` (skips middle column, c cannot use index)
+Other cases:
+- `WHERE b = ?` lacks the ordinary leftmost lookup prefix; do not assume an efficient lookup without checking the plan.
+- `WHERE a = ? AND c = ?` can still use `a` for index lookup. `c` may be evaluated through index condition pushdown or covering-index filtering, even when it cannot extend the lookup prefix.
+
+Distinguish lookup/range bounds, index-level filtering, and covering access; a limitation on one is not proof that the entire index is unusable.
 
 ### Column Ordering
 1. **Equality columns first**: `WHERE status = ? AND created_at > ?` -> index `(status, created_at)`
 2. **Higher selectivity first** (among equality conditions): columns with more distinct values go first
-3. **Range columns last**: columns after a range condition cannot use the index
+3. **Evaluate columns after a range**: they may not further narrow lookup bounds, but can still help index-level filtering or covering access. Confirm with EXPLAIN rather than declaring them unusable
 4. **Consider including ORDER BY columns**: avoids filesort
 
 ### Covering Index
