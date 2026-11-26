@@ -24,6 +24,7 @@
     "./skills/polardbx-ops",
     "./skills/polardbx-pagination",
     "./skills/polardbx-plan-analysis",
+    "./skills/polardbx-rebalance",
     "./skills/polardbx-sql",
     "./skills/polardbx-standard",
     "./skills/polardbx-ttl20",
